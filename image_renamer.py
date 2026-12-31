@@ -5,9 +5,9 @@ Scans a directory for images, identifies files with non-descriptive names,
 analyzes them using vision AI, and renames them based on content.
 
 Supports multiple AI providers:
-- OpenAI (GPT-4o) - default, images only (no PDF)
+- OpenAI (GPT-6 Luna) - images only (no PDF)
 - Claude (Anthropic) - images and PDFs
-- Gemini (Google) - images and PDFs
+- Gemini (Google) - default, images and PDFs
 """
 
 import os
@@ -27,8 +27,8 @@ except ImportError:
     pass  # dotenv not installed, rely on environment variables
 
 # Core dependencies
-# pip install openai pillow python-dotenv
-# Optional: pip install anthropic google-generativeai
+# pip install google-genai pillow python-dotenv
+# Optional: pip install anthropic openai
 
 # Try importing AI provider libraries
 OPENAI_AVAILABLE = False
@@ -48,7 +48,8 @@ except ImportError:
     pass
 
 try:
-    import google.generativeai as genai
+    from google import genai
+    from google.genai import types as genai_types
     GOOGLE_AVAILABLE = True
 except ImportError:
     pass
@@ -65,11 +66,13 @@ if not DEPENDENCIES_AVAILABLE:
     if not PILLOW_AVAILABLE:
         MISSING_DEP = "No module named 'PIL' (pillow)"
     else:
-        MISSING_DEP = "No AI provider available. Install at least one: openai, anthropic, or google-generativeai"
+        MISSING_DEP = "No AI provider available. Install at least one: openai, anthropic, or google-genai"
 else:
     MISSING_DEP = None
 
 # Supported AI providers
+GEMINI_MODEL = 'gemini-3.5-flash-lite'
+
 AI_PROVIDERS = {
     'openai': {'available': OPENAI_AVAILABLE, 'supports_pdf': False, 'env_key': 'OPENAI_API_KEY'},
     'claude': {'available': ANTHROPIC_AVAILABLE, 'supports_pdf': True, 'env_key': 'ANTHROPIC_API_KEY'},
@@ -87,13 +90,13 @@ def print_dependency_error():
     print("\n1. Install required packages:")
     print("   pip install pillow python-dotenv")
     print("\n2. Install at least one AI provider:")
-    print("   pip install openai          # For GPT-4o (images only)")
+    print("   pip install openai          # For GPT-6 Luna (images only)")
     print("   pip install anthropic       # For Claude (images + PDFs)")
-    print("   pip install google-generativeai  # For Gemini (images + PDFs)")
+    print("   pip install google-genai  # For Gemini (images + PDFs)")
     print("\n3. If you already installed but still see this error,")
     print("   you may have multiple Python versions installed.")
     print("   Try installing with the specific Python this script uses:")
-    print(f"\n   {sys.executable} -m pip install pillow openai anthropic google-generativeai python-dotenv")
+    print(f"\n   {sys.executable} -m pip install pillow openai anthropic google-genai python-dotenv")
     print("\n4. Or run the script explicitly with that Python:")
     print(f"   {sys.executable} image_renamer.py <directory>")
     print("\n" + "=" * 60)
@@ -515,6 +518,7 @@ def get_image_mime_type(image_path: str) -> str:
         '.webp': 'image/webp',
         '.bmp': 'image/bmp',
         '.tiff': 'image/tiff',
+        '.pdf': 'application/pdf',
     }
     return mime_types.get(ext, 'image/jpeg')
 
@@ -597,7 +601,7 @@ def get_file_extension(file_path: Path, add_missing_extension: bool = True) -> s
     return ext if ext else '.jpg'
 
 
-def analyze_image_with_vision(client, image_path: str, provider: str = 'openai') -> str:
+def analyze_image_with_vision(client, image_path: str, provider: str = 'gemini') -> str:
     """
     Use AI vision model to analyze the image and generate a descriptive name.
     
@@ -710,21 +714,23 @@ def _analyze_with_claude(client, image_path: str) -> str:
 
 def _analyze_with_gemini(client, image_path: str) -> str:
     """Analyze image using Google Gemini."""
-    import google.generativeai as genai
-    
     mime_type = get_image_mime_type(image_path)
     
     # Read the file directly for Gemini
     with open(image_path, 'rb') as f:
         image_data = f.read()
     
-    # Use the client (which is actually the model for Gemini)
-    response = client.generate_content([
-        _get_analysis_prompt(),
-        {"mime_type": mime_type, "data": image_data}
-    ])
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=[
+            _get_analysis_prompt(),
+            genai_types.Part.from_bytes(data=image_data, mime_type=mime_type),
+        ],
+    )
     
-    suggested_name = response.text.strip()
+    suggested_name = (response.text or "").strip()
+    if not suggested_name:
+        raise ValueError("Gemini returned no name (the image may have been blocked)")
     return _clean_suggested_name(suggested_name)
 
 
@@ -781,7 +787,7 @@ def test_openai_connection(api_key: str = None):
     test_connection(provider='openai', api_key=api_key)
 
 
-def test_connection(provider: str = 'openai', api_key: str = None):
+def test_connection(provider: str = 'gemini', api_key: str = None):
     """
     Test connection to AI provider and measure latency.
     Makes a simple API call to measure response time.
@@ -803,7 +809,7 @@ def test_connection(provider: str = 'openai', api_key: str = None):
         return
     
     if not provider_info['available']:
-        pkg_name = {'openai': 'openai', 'claude': 'anthropic', 'gemini': 'google-generativeai'}[provider]
+        pkg_name = {'openai': 'openai', 'claude': 'anthropic', 'gemini': 'google-genai'}[provider]
         print(f"❌ Provider '{provider}' not available. Install with:")
         print(f"   pip install {pkg_name}")
         return
@@ -841,11 +847,10 @@ def _create_client(provider: str, api_key: str = None):
         return anthropic.Anthropic()
     
     elif provider == 'gemini':
-        key = api_key or os.environ.get('GOOGLE_API_KEY')
+        key = api_key or os.environ.get('GOOGLE_API_KEY') or os.environ.get('GEMINI_API_KEY')
         if not key:
             raise ValueError("No GOOGLE_API_KEY found. Set it as environment variable or use --api-key")
-        genai.configure(api_key=key)
-        return genai.GenerativeModel('gemini-1.5-flash')
+        return genai.Client(api_key=key)
     
     raise ValueError(f"Unknown provider: {provider}")
 
@@ -934,7 +939,7 @@ def _test_gemini(client):
     # Test 1: Simple text completion
     print("\n1️⃣  Testing basic API connection...")
     start = time.time()
-    response = client.generate_content("Say 'ok'")
+    response = client.models.generate_content(model=GEMINI_MODEL, contents="Say 'ok'")
     text_latency = time.time() - start
     print(f"   ✅ Text API: {text_latency:.2f}s")
     
@@ -943,10 +948,13 @@ def _test_gemini(client):
     tiny_png_bytes = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
     
     start = time.time()
-    response = client.generate_content([
-        "What color is this? One word.",
-        {"mime_type": "image/png", "data": tiny_png_bytes}
-    ])
+    response = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=[
+            "What color is this? One word.",
+            genai_types.Part.from_bytes(data=tiny_png_bytes, mime_type="image/png"),
+        ],
+    )
     vision_latency = time.time() - start
     print(f"   ✅ Vision API: {vision_latency:.2f}s")
     
@@ -1142,7 +1150,7 @@ def count_only_scan(directory: str, add_missing_extensions: bool = True):
     return len(non_descriptive_files)
 
 
-def process_directory(directory: str, dry_run: bool = True, api_key: str = None, add_missing_extensions: bool = True, limit: int = None, provider: str = 'openai'):
+def process_directory(directory: str, dry_run: bool = True, api_key: str = None, add_missing_extensions: bool = True, limit: int = None, provider: str = 'gemini'):
     """
     Process all images in the directory.
     
@@ -1166,7 +1174,7 @@ def process_directory(directory: str, dry_run: bool = True, api_key: str = None,
         return
     
     if not provider_info['available']:
-        pkg_name = {'openai': 'openai', 'claude': 'anthropic', 'gemini': 'google-generativeai'}[provider]
+        pkg_name = {'openai': 'openai', 'claude': 'anthropic', 'gemini': 'google-genai'}[provider]
         print(f"❌ Provider '{provider}' not available. Install with:")
         print(f"   pip install {pkg_name}")
         return
@@ -1440,7 +1448,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Test connection to default provider (OpenAI)
+  # Test connection to default provider (Gemini)
   python image_renamer.py /path/to/images --test-connection
 
   # Test Claude connection
@@ -1480,14 +1488,14 @@ Examples:
   python image_renamer.py /path/to/images --find-duplicates --similarity-threshold 95
 
 AI Providers:
-  openai  - GPT-4o (default). Fast, good quality. NO PDF support.
+  openai  - GPT-6 Luna. Fast, good quality. NO PDF support.
   claude  - Claude Sonnet. Excellent quality. PDF support.
-  gemini  - Gemini 1.5 Flash. Fast, free tier. PDF support.
+  gemini  - Gemini 3.5 Flash-Lite (default). Fast, free tier. PDF support.
 
 Environment Variables:
-  OPENAI_API_KEY    - For OpenAI/GPT-4o
+  OPENAI_API_KEY    - For OpenAI
   ANTHROPIC_API_KEY - For Claude
-  GOOGLE_API_KEY    - For Gemini
+  GOOGLE_API_KEY    - For Gemini (GEMINI_API_KEY also works)
         """
     )
     
@@ -1550,8 +1558,8 @@ Environment Variables:
     parser.add_argument(
         '--provider',
         choices=['openai', 'claude', 'gemini'],
-        default='openai',
-        help='AI provider to use (default: openai). Use claude or gemini for PDF support.'
+        default='gemini',
+        help='AI provider to use (default: gemini). Use claude or gemini for PDF support.'
     )
     
     parser.add_argument(

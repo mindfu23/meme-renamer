@@ -3,9 +3,9 @@ pillow>=9.0.0
 python-dotenv>=1.0.0
 
 # AI Providers - install at least one
-openai>=1.60.0          # For GPT-6 Luna (default, images only)
+openai>=1.60.0          # For GPT-6 Luna (images only)
 anthropic>=0.18.0       # For Claude (images + PDFs)
-google-generativeai>=0.3.0  # For Gemini (images + PDFs)
+google-genai>=1.0.0     # For Gemini (default, images + PDFs)
 
 # Optional - for improved word detection
 nltk>=3.8.0             # English dictionary for better filename detection
