@@ -39,9 +39,9 @@ pip install -r requirements.txt
 pip install pillow python-dotenv
 
 # AI Providers (install at least one for renaming feature)
-pip install openai          # For GPT-4o (default, images only)
+pip install openai          # For GPT-6 Luna (images only)
 pip install anthropic       # For Claude (images + PDFs)
-pip install google-generativeai  # For Gemini (images + PDFs)
+pip install google-genai  # For Gemini (default, images + PDFs)
 
 # Duplicate detection (required for --find-duplicates)
 pip install imagehash send2trash
@@ -55,9 +55,9 @@ python -c "import nltk; nltk.download('words')"
 |---------|---------|
 | `pillow` | Image processing (PIL) |
 | `python-dotenv` | Load API keys from `.env` file |
-| `openai` | OpenAI API client (GPT-4o) |
+| `openai` | OpenAI API client (GPT-6 Luna) |
 | `anthropic` | Anthropic API client (Claude) |
-| `google-generativeai` | Google API client (Gemini) |
+| `google-genai` | Google API client (Gemini) |
 | `imagehash` | Perceptual hashing for duplicate detection |
 | `send2trash` | Safe file deletion (trash/recycle bin) |
 | `nltk` | (Optional) English dictionary for smarter filename detection |
@@ -66,9 +66,9 @@ python -c "import nltk; nltk.download('words')"
 
 | Provider | Model | PDF Support | Notes |
 |----------|-------|-------------|-------|
-| **OpenAI** | GPT-4o | ❌ No | Default. Fast, reliable. |
+| **OpenAI** | GPT-6 Luna | ❌ No | Fast, reliable. |
 | **Claude** | Claude Sonnet | ✅ Yes | Excellent quality. Best for PDFs. |
-| **Gemini** | Gemini 1.5 Flash | ✅ Yes | Fast. Has free tier. |
+| **Gemini** | Gemini 3.5 Flash-Lite | ✅ Yes | Default. Fast. Has free tier. |
 
 ### API Key Setup
 
@@ -121,13 +121,13 @@ python image_renamer.py /path/to/images --test-connection
 ### Choosing a Provider
 
 ```bash
-# Use OpenAI (default) - images only
-python image_renamer.py /path/to/images --execute
+# Use OpenAI - images only
+python image_renamer.py /path/to/images --provider openai --execute
 
 # Use Claude - supports PDFs
 python image_renamer.py /path/to/images --provider claude --execute
 
-# Use Gemini - supports PDFs, has free tier
+# Use Gemini (default) - supports PDFs, has free tier
 python image_renamer.py /path/to/images --provider gemini --execute
 ```
 
@@ -188,11 +188,7 @@ python image_renamer.py /path/to/images --fix-extensions --execute
 
 ## Cost Estimate
 
-Using GPT-4o with low-detail images:
-- **~$0.00004 per image**
-- **~$0.15-0.20 for 4,000 images**
-
-Claude and Gemini have similar pricing. Gemini has a free tier.
+Gemini 3.5 Flash-Lite (the default) costs $0.30 per million input tokens and $2.50 per million output tokens, and has a free tier. Try `--limit 10` first and check the cost with your provider.
 
 ## Supported Formats
 
@@ -220,7 +216,7 @@ Works on **Windows**, **macOS**, and **Linux** with no additional configuration 
 ### Windows-specific notes:
 ```cmd
 # Install packages
-pip install pillow python-dotenv openai anthropic google-generativeai
+pip install pillow python-dotenv openai anthropic google-genai
 
 # Run the script
 python image_renamer.py C:\Users\YourName\Pictures --execute
@@ -229,7 +225,7 @@ python image_renamer.py C:\Users\YourName\Pictures --execute
 ### macOS/Linux:
 ```bash
 # Install packages
-pip3 install pillow python-dotenv openai anthropic google-generativeai
+pip3 install pillow python-dotenv openai anthropic google-genai
 
 # Run the script
 python3 image_renamer.py /path/to/images --execute
