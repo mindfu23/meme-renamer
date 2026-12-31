@@ -639,7 +639,7 @@ Just respond with the filename, nothing else."""
 
 
 def _analyze_with_openai(client, image_path: str) -> str:
-    """Analyze image using OpenAI GPT-4o."""
+    """Analyze image using OpenAI GPT-6 Luna."""
     base64_image = encode_image_to_base64(image_path)
     mime_type = get_image_mime_type(image_path)
     
@@ -648,7 +648,7 @@ def _analyze_with_openai(client, image_path: str) -> str:
         raise ValueError("OpenAI does not support PDF analysis. Use --provider claude or --provider gemini")
     
     response = client.chat.completions.create(
-        model="gpt-4o",  # or "gpt-4o-mini" for lower cost
+        model="gpt-6-luna",
         messages=[
             {
                 "role": "user",
@@ -667,7 +667,8 @@ def _analyze_with_openai(client, image_path: str) -> str:
                 ]
             }
         ],
-        max_tokens=50
+        max_completion_tokens=50,
+        reasoning_effort="none"
     )
     
     suggested_name = response.choices[0].message.content.strip()
@@ -857,9 +858,10 @@ def _test_openai(client):
     print("\n1️⃣  Testing basic API connection...")
     start = time.time()
     response = client.chat.completions.create(
-        model="gpt-4o-mini",
+        model="gpt-6-luna",
         messages=[{"role": "user", "content": "Say 'ok'"}],
-        max_tokens=5
+        max_completion_tokens=5,
+        reasoning_effort="none"
     )
     text_latency = time.time() - start
     print(f"   ✅ Text API: {text_latency:.2f}s")
@@ -871,7 +873,7 @@ def _test_openai(client):
     
     start = time.time()
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-6-luna",
         messages=[{
             "role": "user",
             "content": [
@@ -879,7 +881,8 @@ def _test_openai(client):
                 {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{tiny_png}", "detail": "low"}}
             ]
         }],
-        max_tokens=10
+        max_completion_tokens=10,
+        reasoning_effort="none"
     )
     vision_latency = time.time() - start
     print(f"   ✅ Vision API: {vision_latency:.2f}s")
